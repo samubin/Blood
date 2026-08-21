@@ -6,17 +6,34 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { createClient } from '@/utils/supabase/client'
 import { bangladeshData, bloodGroups } from '@/utils/bangladeshData'
-import { Heart, User, Mail, Lock, Phone, Loader2, Eye, EyeOff, ChevronDown, Calendar } from 'lucide-react'
+import {
+  Heart,
+  User,
+  Mail,
+  Lock,
+  Phone,
+  Loader2,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  Calendar,
+  MapPin,
+  Building2,
+  Map,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+} from 'lucide-react'
 
 const inputClass =
-  'block w-full h-12 rounded-xl border border-zinc-200 bg-white/80 px-4 text-sm font-medium text-zinc-900 focus:border-red-500 focus:bg-white focus:text-zinc-900 focus:outline-none focus:ring-2 focus:ring-red-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-white dark:focus:border-red-500 dark:focus:bg-zinc-800 dark:focus:text-white dark:focus:ring-red-900/30 transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-500'
+  'block w-full h-12 rounded-2xl border border-zinc-200/90 bg-white/95 px-4 text-sm font-semibold text-zinc-900 focus:border-red-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:border-red-500 dark:focus:ring-red-900/30 transition-all placeholder:text-zinc-400'
 
 const selectClass =
-  'block w-full h-12 appearance-none rounded-xl border border-zinc-200 bg-white/80 px-4 text-sm font-medium text-zinc-900 focus:border-red-500 focus:bg-white focus:text-zinc-900 focus:outline-none focus:ring-2 focus:ring-red-100 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-white dark:focus:border-red-500 dark:focus:bg-zinc-800 dark:focus:text-white dark:focus:ring-red-900/30 disabled:opacity-40 transition-all cursor-pointer'
+  'block w-full h-12 appearance-none rounded-2xl border border-zinc-200/90 bg-white/95 px-4 text-sm font-semibold text-zinc-900 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:border-red-500 dark:focus:ring-red-900/30 disabled:opacity-40 transition-all cursor-pointer'
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
-    <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
       {children}
     </label>
   )
@@ -43,7 +60,7 @@ function SelectField({
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
     </div>
   )
 }
@@ -52,14 +69,21 @@ export default function RegisterPage() {
   const router = useRouter()
   const supabase = createClient()
 
+  const [step, setStep] = useState<1 | 2 | 3>(1)
+
+  // Step 1: Personal
   const [fullName, setFullName] = useState('')
   const [bloodGroup, setBloodGroup] = useState('')
   const [gender, setGender] = useState('male')
   const [phone, setPhone] = useState('')
   const [lastDonationDate, setLastDonationDate] = useState('')
+
+  // Step 2: Location
   const [division, setDivision] = useState('')
   const [district, setDistrict] = useState('')
   const [upazila, setUpazila] = useState('')
+
+  // Step 3: Account
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -67,7 +91,6 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
-  const [step, setStep] = useState<1 | 2>(1)
 
   const divisions = Object.keys(bangladeshData)
   const districts = division ? Object.keys(bangladeshData[division] || {}) : []
@@ -85,16 +108,30 @@ export default function RegisterPage() {
 
   const handleStep1Next = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!fullName || !bloodGroup || !gender || !phone || !division || !district || !upazila) {
-      setErrorMsg('Please fill all required fields.')
+    if (!fullName.trim() || !bloodGroup || !gender || !phone.trim()) {
+      setErrorMsg('Please fill all required personal fields.')
       return
     }
     setErrorMsg('')
     setStep(2)
   }
 
+  const handleStep2Next = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!division || !district || !upazila) {
+      setErrorMsg('Please select your Division, District, and Upazila.')
+      return
+    }
+    setErrorMsg('')
+    setStep(3)
+  }
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.')
+      return
+    }
     setLoading(true)
     setErrorMsg('')
     setSuccessMsg('')
@@ -105,10 +142,10 @@ export default function RegisterPage() {
         password,
         options: {
           data: {
-            full_name: fullName,
+            full_name: fullName.trim(),
             blood_group: bloodGroup,
             gender,
-            phone,
+            phone: phone.trim(),
             last_donation_date: lastDonationDate || null,
             division,
             district,
@@ -120,70 +157,76 @@ export default function RegisterPage() {
       if (error) throw error
 
       if (data?.session) {
-        setSuccessMsg('Registration successful! Redirecting to dashboard...')
+        setSuccessMsg('Registration complete! Welcome to Roktodan.')
         setTimeout(() => {
           router.push('/dashboard')
           router.refresh()
-        }, 1500)
+        }, 1200)
       } else {
-        setSuccessMsg('Registration successful! Please confirm your email.')
+        setSuccessMsg('Registration successful! Please check your email to verify your account.')
         setLoading(false)
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to register.')
+      setErrorMsg(err.message || 'Registration failed. Please try again.')
       setLoading(false)
     }
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-transparent">
-      {/* Top icon */}
-      <div className="flex items-center justify-center pt-8 pb-4">
-        <div className="flex items-center gap-2 rounded-full border border-red-200 bg-white/50 dark:border-zinc-800/60 dark:bg-zinc-900/50 px-4 py-2 shadow-sm backdrop-blur-md">
-          <div className="relative h-8 w-8 flex items-center justify-center">
-            <Image src="/logo.png" alt="Roktodan Logo" fill className="object-contain drop-shadow-sm scale-125" />
-          </div>
-          <span className="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-white">Roktodan<span className="text-red-500">.online</span></span>
+    <div className="flex-1 flex flex-col justify-center items-center px-4 py-12 bg-grid-pattern">
+      <div className="w-full max-w-lg">
+        {/* Brand Pill */}
+        <div className="flex justify-center mb-6">
+          <Link href="/" className="inline-flex items-center gap-2.5 rounded-full border border-red-200/80 bg-white/90 dark:border-zinc-800 dark:bg-zinc-900/90 px-4 py-2 shadow-sm backdrop-blur-md">
+            <div className="relative h-7 w-7 flex items-center justify-center">
+              <Image src="/logo.png" alt="Roktodan Logo" fill sizes="28px" className="object-contain" />
+            </div>
+            <span className="text-sm font-black tracking-tight text-zinc-900 dark:text-white">
+              Roktodan<span className="text-red-600">.online</span>
+            </span>
+          </Link>
         </div>
-      </div>
 
-      <div className="flex-1 flex items-start justify-center px-4 pb-10 mt-2 sm:mt-8">
-        <div className="w-full max-w-md rounded-3xl bg-white/60 dark:bg-zinc-900/60 backdrop-blur-xl border border-zinc-200/50 dark:border-zinc-800/50 shadow-xl shadow-zinc-200/20 dark:shadow-black/40 p-6 sm:p-8">
+        {/* Wizard Card */}
+        <div className="rounded-3xl bg-white/90 dark:bg-zinc-900/90 backdrop-blur-2xl border border-zinc-200/80 dark:border-zinc-800 p-6 sm:p-8 shadow-xl shadow-red-950/5 space-y-5">
           {/* Header */}
-          <div className="mb-5 text-center">
-            <h1 className="text-2xl font-extrabold text-zinc-900 dark:text-white">
-              Become a Donor
+          <div className="text-center space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white tracking-tight">
+              Become a Blood Donor
             </h1>
-            <p className="mt-1 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-              {step === 1 ? 'Enter your personal info & location' : 'Create account details'}
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+              {step === 1 && 'Step 1 of 3: Personal & Blood Group'}
+              {step === 2 && 'Step 2 of 3: Location in Bangladesh'}
+              {step === 3 && 'Step 3 of 3: Account Credentials'}
             </p>
           </div>
 
-          {/* Step indicator */}
-          <div className="flex items-center gap-2 mb-6">
-            <div
-              className={`flex-1 h-1 rounded-full transition-all ${step >= 1 ? 'bg-red-600' : 'bg-zinc-200 dark:bg-zinc-700'
+          {/* Step Progress Indicators */}
+          <div className="flex items-center justify-center gap-2">
+            {[1, 2, 3].map((s) => (
+              <div
+                key={s}
+                className={`h-2 flex-1 rounded-full transition-all duration-300 ${
+                  step >= s ? 'bg-gradient-to-r from-red-600 to-rose-600' : 'bg-zinc-200 dark:bg-zinc-800'
                 }`}
-            />
-            <div
-              className={`flex-1 h-1 rounded-full transition-all ${step >= 2 ? 'bg-red-600' : 'bg-zinc-200 dark:bg-zinc-700'
-                }`}
-            />
+              />
+            ))}
           </div>
 
           {errorMsg && (
-            <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-400">
+            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm font-semibold text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
               {errorMsg}
             </div>
           )}
 
           {successMsg && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-400">
-              {successMsg}
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{successMsg}</span>
             </div>
           )}
 
-          {/* STEP 1: Donor Personal & Location Info */}
+          {/* ════════════════════ STEP 1: Personal Info ════════════════════ */}
           {step === 1 && (
             <form onSubmit={handleStep1Next} className="space-y-4">
               <div>
@@ -195,7 +238,7 @@ export default function RegisterPage() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. John Doe"
+                    placeholder="e.g. S.M. Mubin"
                     className={`${inputClass} pl-10`}
                   />
                 </div>
@@ -205,7 +248,7 @@ export default function RegisterPage() {
                 <div>
                   <FieldLabel>Blood Group *</FieldLabel>
                   <SelectField value={bloodGroup} onChange={setBloodGroup}>
-                    <option value="">Select</option>
+                    <option value="">Select Group</option>
                     {bloodGroups.map((g) => (
                       <option key={g} value={g}>
                         {g}
@@ -216,15 +259,15 @@ export default function RegisterPage() {
                 <div>
                   <FieldLabel>Gender *</FieldLabel>
                   <SelectField value={gender} onChange={setGender}>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
+                    <option value="male">Male (90d interval)</option>
+                    <option value="female">Female (120d interval)</option>
                   </SelectField>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <FieldLabel>Mobile Number *</FieldLabel>
+                  <FieldLabel>Mobile Number (For direct calls) *</FieldLabel>
                   <div className="relative">
                     <Phone className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                     <input
@@ -238,7 +281,7 @@ export default function RegisterPage() {
                   </div>
                 </div>
                 <div>
-                  <FieldLabel>Last Donation Date</FieldLabel>
+                  <FieldLabel>Last Donation Date (Optional)</FieldLabel>
                   <div className="relative">
                     <Calendar className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                     <input
@@ -252,19 +295,34 @@ export default function RegisterPage() {
                 </div>
               </div>
 
+              <button
+                type="submit"
+                className="w-full h-12 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-sm font-black text-white shadow-md shadow-red-500/25 hover:from-red-700 hover:to-rose-700 active:scale-[0.98] transition-all cursor-pointer mt-2"
+              >
+                <span>Continue to Location</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+
+          {/* ════════════════════ STEP 2: Location ════════════════════ */}
+          {step === 2 && (
+            <form onSubmit={handleStep2Next} className="space-y-4">
               <div>
                 <FieldLabel>Division *</FieldLabel>
-                <SelectField value={division} onChange={handleDivisionChange}>
-                  <option value="">Select</option>
-                  {divisions.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </SelectField>
+                <div className="relative">
+                  <SelectField value={division} onChange={handleDivisionChange}>
+                    <option value="">Select Division</option>
+                    {divisions.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <FieldLabel>District *</FieldLabel>
                   <SelectField
@@ -272,7 +330,7 @@ export default function RegisterPage() {
                     onChange={handleDistrictChange}
                     disabled={!division}
                   >
-                    <option value="">Select</option>
+                    <option value="">{division ? 'Select District' : 'Choose Division First'}</option>
                     {districts.map((d) => (
                       <option key={d} value={d}>
                         {d}
@@ -281,9 +339,9 @@ export default function RegisterPage() {
                   </SelectField>
                 </div>
                 <div>
-                  <FieldLabel>Upazila *</FieldLabel>
+                  <FieldLabel>Upazila / Area *</FieldLabel>
                   <SelectField value={upazila} onChange={setUpazila} disabled={!district}>
-                    <option value="">Select</option>
+                    <option value="">{district ? 'Select Upazila' : 'Choose District First'}</option>
                     {upazilas.map((u) => (
                       <option key={u} value={u}>
                         {u}
@@ -293,20 +351,31 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="flex w-full h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-red-700 hover:to-red-600 active:scale-[0.98] transition-all cursor-pointer mt-4"
-              >
-                Next Step →
-              </button>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="flex-1 h-12 flex items-center justify-center gap-1.5 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  className="flex-2 h-12 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-sm font-black text-white shadow-md hover:from-red-700 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span>Continue to Account</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </form>
           )}
 
-          {/* STEP 2: Account Info */}
-          {step === 2 && (
+          {/* ════════════════════ STEP 3: Credentials ════════════════════ */}
+          {step === 3 && (
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
-                <FieldLabel>Email *</FieldLabel>
+                <FieldLabel>Email Address *</FieldLabel>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                   <input
@@ -315,28 +384,30 @@ export default function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
+                    autoComplete="email"
                     className={`${inputClass} pl-10`}
                   />
                 </div>
               </div>
 
               <div>
-                <FieldLabel>Password *</FieldLabel>
+                <FieldLabel>Password * (Minimum 6 characters)</FieldLabel>
                 <div className="relative">
                   <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
+                    minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 6 characters"
-                    minLength={6}
-                    className={`${inputClass} pl-10 pr-11`}
+                    autoComplete="new-password"
+                    className={`${inputClass} pl-10 pr-12`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -346,37 +417,44 @@ export default function RegisterPage() {
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
-                  className="flex h-12 items-center justify-center rounded-xl border border-zinc-200 bg-white dark:bg-zinc-800 px-4 text-sm font-semibold text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-700 transition-all cursor-pointer shadow-sm"
+                  onClick={() => setStep(2)}
+                  className="flex-1 h-12 flex items-center justify-center gap-1.5 rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 cursor-pointer"
                 >
-                  ← Go Back
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex flex-1 h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-red-500 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-red-700 hover:to-red-600 active:scale-[0.98] disabled:opacity-70 disabled:active:scale-100 transition-all cursor-pointer"
+                  className="flex-2 h-12 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-sm font-black text-white shadow-md shadow-red-500/25 hover:from-red-700 active:scale-[0.98] disabled:opacity-80 transition-all cursor-pointer"
                 >
                   {loading ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" /> Registering...
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creating Account…
                     </>
                   ) : (
-                    'Register as Donor'
+                    <>
+                      <Heart className="h-4 w-4 fill-white/20" />
+                      <span>Complete Registration</span>
+                    </>
                   )}
                 </button>
               </div>
             </form>
           )}
 
-          <p className="mt-8 text-center text-sm font-medium text-zinc-500 dark:text-zinc-400">
-            Already registered?{' '}
-            <Link
-              href="/login"
-              className="font-bold text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors"
-            >
-              Login
-            </Link>
-          </p>
+          <div className="pt-2 text-center border-t border-zinc-100 dark:border-zinc-800">
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+              Already have an account?{' '}
+              <Link
+                href="/login"
+                className="font-black text-red-600 hover:text-red-700 dark:text-red-400"
+              >
+                Sign In
+              </Link>
+            </p>
+          </div>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 import DashboardForm from '@/components/DashboardForm'
-import { Mail, ShieldAlert } from 'lucide-react'
+import { Mail, ShieldAlert, HeartHandshake } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,13 +25,13 @@ export default async function DashboardPage() {
   if (error || !profile) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-zinc-50 dark:bg-zinc-950">
-        <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 p-6 text-center space-y-3">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/20 text-red-500">
-            <ShieldAlert className="h-6 w-6" />
+        <div className="w-full max-w-sm rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 p-8 text-center space-y-4 shadow-xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-950/30 text-red-600">
+            <ShieldAlert className="h-7 w-7" />
           </div>
-          <h2 className="text-base font-bold text-zinc-900 dark:text-white">Profile Not Loaded</h2>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Your information could not be found. Please refresh the page.
+          <h2 className="text-lg font-black text-zinc-900 dark:text-white">Profile Inaccessible</h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            We could not load your donor record. Please refresh the page or sign in again.
           </p>
         </div>
       </div>
@@ -45,27 +45,31 @@ export default async function DashboardPage() {
     .order('donation_date', { ascending: false })
 
   return (
-    <div className="flex-1 bg-transparent pb-10">
-      {/* Dashboard Header Banner */}
-      <div className="bg-gradient-to-r from-red-600 to-rose-500 text-white px-4 py-8 sm:py-10 shadow-md">
-        <div className="mx-auto max-w-lg">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-red-100 mb-1 drop-shadow-sm">
-                Donor Dashboard
-              </p>
-              <h1 className="text-2xl font-extrabold leading-tight drop-shadow-sm">
-                Welcome, {profile.full_name ? profile.full_name.split(' ')[0] : 'Donor'}!
+    <div className="flex-1 bg-zinc-50/50 dark:bg-zinc-950/50 pb-12">
+      {/* ── Dashboard Header Banner ── */}
+      <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white px-4 py-8 sm:py-10 shadow-lg relative overflow-hidden">
+        <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+        <div className="mx-auto max-w-2xl">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-red-100">
+                <HeartHandshake className="h-3.5 w-3.5" />
+                Donor Control Hub
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black leading-tight drop-shadow-sm">
+                Welcome, {profile.full_name ? profile.full_name.split(' ')[0] : 'Hero'}!
               </h1>
-              <p className="text-sm text-red-50 mt-1 flex items-center gap-1.5 drop-shadow-sm">
-                <Mail className="h-3.5 w-3.5" />
+              <p className="text-xs sm:text-sm text-red-100/90 flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 opacity-80" />
                 {user.email}
               </p>
             </div>
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md shadow-inner border border-white/10">
+
+            {/* Blood Badge in Hero */}
+            <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md shadow-inner border border-white/20">
               <div className="text-center">
-                <div className="text-[10px] font-bold text-red-100 uppercase">Group</div>
-                <div className="text-2xl font-extrabold text-white drop-shadow-md">
+                <div className="text-[9px] font-black text-red-100 uppercase tracking-wider">Group</div>
+                <div className="text-2xl sm:text-3xl font-black text-white leading-tight">
                   {profile.blood_group || 'N/A'}
                 </div>
               </div>
@@ -74,8 +78,8 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* Form Section */}
-      <div className="mx-auto max-w-lg px-4 pt-5">
+      {/* ── Main Form Tabs Container ── */}
+      <div className="mx-auto max-w-2xl px-4 -mt-4 relative z-10">
         <DashboardForm initialProfile={profile} initialHistory={historyData || []} />
       </div>
     </div>

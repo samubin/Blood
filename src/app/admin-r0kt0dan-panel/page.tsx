@@ -21,6 +21,7 @@ import {
   Droplets,
   Calendar,
   Key,
+  ShieldCheck,
 } from 'lucide-react'
 
 interface Profile {
@@ -75,7 +76,6 @@ export default function AdminPanelPage() {
     setAuthLoading(true)
     setAuthError('')
 
-    // Only server-side verification — password never exposed in client JS bundle
     try {
       const res = await fetch('/api/admin/verify', {
         method: 'POST',
@@ -88,10 +88,10 @@ export default function AdminPanelPage() {
         setAuthenticated(true)
         loadProfiles()
       } else {
-        setAuthError('Incorrect admin password. Access denied.')
+        setAuthError('Incorrect admin access key.')
       }
     } catch {
-      setAuthError('Could not reach server. Please try again.')
+      setAuthError('Could not connect to server. Please try again.')
     } finally {
       setAuthLoading(false)
     }
@@ -140,10 +140,8 @@ export default function AdminPanelPage() {
       }
 
       setProfiles((prev) => prev.filter((p) => p.id !== profile.id))
-      setSuccessMsg(`"${profile.full_name}" has been permanently deleted.`)
-
-      // Clear success after 5s
-      setTimeout(() => setSuccessMsg(''), 5000)
+      setSuccessMsg(`"${profile.full_name}" has been removed permanently.`)
+      setTimeout(() => setSuccessMsg(''), 4000)
     } catch (err: any) {
       setErrorMsg('Delete failed: ' + err.message)
     } finally {
@@ -154,7 +152,7 @@ export default function AdminPanelPage() {
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!passwordResetProfile || newPassword.length < 6) return
-    
+
     setResettingPassword(true)
     setErrorMsg('')
     setSuccessMsg('')
@@ -178,7 +176,7 @@ export default function AdminPanelPage() {
       setSuccessMsg(`Password for "${passwordResetProfile.full_name}" has been updated.`)
       setPasswordResetProfile(null)
       setNewPassword('')
-      setTimeout(() => setSuccessMsg(''), 5000)
+      setTimeout(() => setSuccessMsg(''), 4000)
     } catch (err: any) {
       setErrorMsg('Password update failed: ' + err.message)
     } finally {
@@ -201,28 +199,27 @@ export default function AdminPanelPage() {
   // ── Login Gate ──
   if (!authenticated) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-screen px-4 py-16 bg-zinc-950">
-        <div className="w-full max-w-sm">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-red-950/50 border border-red-900/40 mb-4">
-              <Shield className="h-8 w-8 text-red-500" />
+      <div className="flex-1 flex flex-col items-center justify-center min-h-[85vh] px-4 py-16 bg-zinc-950 text-zinc-100">
+        <div className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900/90 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl space-y-6">
+          <div className="text-center space-y-2">
+            <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-500 mb-1">
+              <Shield className="h-7 w-7" />
             </div>
-            <h1 className="text-2xl font-extrabold text-white">Admin Panel</h1>
-            <p className="text-sm text-zinc-400 mt-1">Restricted access — admin only</p>
+            <h1 className="text-2xl font-black text-white">Admin Console</h1>
+            <p className="text-xs text-zinc-400">Roktodan.online system governance</p>
           </div>
 
           {authError && (
-            <div className="mb-4 rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-400 flex items-center gap-2">
+            <div className="rounded-2xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs font-semibold text-red-400 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              {authError}
+              <span>{authError}</span>
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-zinc-300 mb-1.5">
-                Admin Password
+              <label className="block text-xs font-bold text-zinc-300 mb-1.5">
+                Admin Secret Key
               </label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
@@ -231,13 +228,13 @@ export default function AdminPanelPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter admin password"
-                  className="block w-full h-12 rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 pl-10 pr-12 text-sm font-medium text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/30 transition-all"
+                  placeholder="Enter secret key"
+                  className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 pl-10 pr-12 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/40 transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -247,103 +244,126 @@ export default function AdminPanelPage() {
             <button
               type="submit"
               disabled={authLoading}
-              className="flex w-full h-12 items-center justify-center gap-2 rounded-xl bg-red-700 hover:bg-red-600 text-sm font-bold text-white transition-all disabled:opacity-70 cursor-pointer active:scale-[0.98]"
+              className="flex w-full h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-sm font-black text-white shadow-lg shadow-red-950/40 transition-all disabled:opacity-70 cursor-pointer active:scale-[0.98]"
             >
               {authLoading ? (
-                <><Loader2 className="h-4 w-4 animate-spin" /> Verifying…</>
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Verifying…
+                </>
               ) : (
-                <><Shield className="h-4 w-4" /> Access Admin Panel</>
+                <>
+                  <ShieldCheck className="h-4 w-4" /> Access Panel
+                </>
               )}
             </button>
           </form>
-
-          <p className="text-center text-xs text-zinc-600 mt-6">
-            This page is not linked anywhere on the site.
-          </p>
         </div>
       </div>
     )
   }
 
-  // ── Admin Dashboard ──
+  // ── Dashboard ──
   return (
-    <div className="flex-1 bg-zinc-950 min-h-screen">
+    <div className="flex-1 bg-zinc-950 text-zinc-100 min-h-screen pb-16">
       {/* Top bar */}
-      <div className="border-b border-zinc-800 bg-zinc-900">
-        <div className="mx-auto max-w-5xl px-4 py-4 flex items-center justify-between gap-3">
+      <div className="border-b border-zinc-800 bg-zinc-900/90 backdrop-blur-xl sticky top-0 z-30">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-950/60 border border-red-900/40">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40">
               <Shield className="h-5 w-5 text-red-500" />
             </div>
             <div>
-              <h1 className="text-base font-extrabold text-white">Admin Panel</h1>
-              <p className="text-[11px] text-zinc-500">
-                {profiles.length} registered users
+              <h1 className="text-base font-black text-white">Admin Management Console</h1>
+              <p className="text-xs text-zinc-500">
+                {profiles.length} total registered donors
               </p>
             </div>
           </div>
+
           <button
             onClick={loadProfiles}
             disabled={loading}
-            className="flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-700 transition-all cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-zinc-700 transition-all cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            Refresh Data
           </button>
         </div>
       </div>
 
-      <div className="mx-auto max-w-5xl px-4 py-6 space-y-4">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 space-y-5">
         {/* Alerts */}
         {errorMsg && (
-          <div className="rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-sm text-red-400 flex items-start gap-2">
+          <div className="rounded-2xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs font-semibold text-red-400 flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-            <button onClick={() => setErrorMsg('')} className="ml-auto shrink-0 text-red-500 hover:text-red-300 cursor-pointer">
+            <span className="flex-1">{errorMsg}</span>
+            <button onClick={() => setErrorMsg('')} className="cursor-pointer">
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
         {successMsg && (
-          <div className="rounded-xl border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-400 flex items-start gap-2">
+          <div className="rounded-2xl border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-xs font-semibold text-emerald-400 flex items-start gap-2.5">
             <CheckCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{successMsg}</span>
-            <button onClick={() => setSuccessMsg('')} className="ml-auto shrink-0 text-emerald-500 cursor-pointer">
+            <span className="flex-1">{successMsg}</span>
+            <button onClick={() => setSuccessMsg('')} className="cursor-pointer">
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Stats row */}
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { icon: <Users className="h-4 w-4 text-blue-400" />, value: profiles.length, label: 'Total Users' },
-            { icon: <CheckCircle className="h-4 w-4 text-emerald-400" />, value: profiles.filter(p => p.is_available).length, label: 'Available' },
-            { icon: <Droplets className="h-4 w-4 text-red-400" />, value: profiles.filter(p => !p.is_available).length, label: 'Unavailable' },
-          ].map((s) => (
-            <div key={s.label} className="rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-center">
-              <div className="flex justify-center mb-1">{s.icon}</div>
-              <div className="text-xl font-extrabold text-white">{s.value}</div>
-              <div className="text-[10px] text-zinc-500 uppercase tracking-wider">{s.label}</div>
+        {/* Stats Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-950/60 border border-blue-900/40 text-blue-400">
+              <Users className="h-5 w-5" />
             </div>
-          ))}
+            <div>
+              <div className="text-2xl font-black text-white">{profiles.length}</div>
+              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Total Donors</div>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-950/60 border border-emerald-900/40 text-emerald-400">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-2xl font-black text-white">
+                {profiles.filter((p) => p.is_available).length}
+              </div>
+              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Active Searchable</div>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-400">
+              <Droplets className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-2xl font-black text-white">
+                {profiles.filter((p) => !p.is_available).length}
+              </div>
+              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Cooldown / Inactive</div>
+            </div>
+          </div>
         </div>
 
-        {/* Search bar */}
+        {/* Search */}
         <div className="relative">
-          <User className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
+          <User className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, phone, blood group, location…"
-            className="block w-full h-11 rounded-xl border border-zinc-700 bg-zinc-800 px-4 pl-10 text-sm text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/30 transition-all"
+            placeholder="Search donors by name, phone, blood group, district, or division…"
+            className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-900/90 px-4 pl-11 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/30 transition-all"
           />
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -353,158 +373,143 @@ export default function AdminPanelPage() {
         {/* User list */}
         {loading ? (
           <div className="flex items-center justify-center py-16 text-zinc-500 gap-3">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <span>Loading users…</span>
+            <Loader2 className="h-5 w-5 animate-spin text-red-500" />
+            <span>Loading donor accounts…</span>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center text-zinc-500">
-            <Users className="h-8 w-8 mb-3 opacity-40" />
-            <p className="text-sm">{search ? 'No users match your search.' : 'No users registered yet.'}</p>
+          <div className="flex flex-col items-center justify-center py-16 text-center text-zinc-500 rounded-3xl border border-zinc-800 bg-zinc-900/50">
+            <Users className="h-10 w-10 mb-3 opacity-30" />
+            <p className="text-sm font-semibold">
+              {search ? 'No donors match your search criteria.' : 'No donors registered yet.'}
+            </p>
           </div>
         ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-zinc-500 pb-1">
-              Showing {filtered.length} of {profiles.length} users
-              {search && ` — filtered by "${search}"`}
+          <div className="space-y-3">
+            <p className="text-xs font-bold text-zinc-500">
+              Showing {filtered.length} of {profiles.length} registered donors
             </p>
-            {filtered.map((profile) => {
-              const cooldown = getCooldownStatus(profile.last_donation_date, profile.gender)
-              const isDeleting = deletingId === profile.id
-              const joinedDate = new Date(profile.created_at).toLocaleDateString('en-GB', {
-                day: 'numeric', month: 'short', year: 'numeric',
-              })
 
-              return (
-                <div
-                  key={profile.id}
-                  className={`rounded-xl border border-zinc-800 bg-zinc-900 p-3.5 transition-all ${isDeleting ? 'opacity-50 scale-[0.99]' : 'hover:border-zinc-700'}`}
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Blood group badge */}
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-950/50 border border-red-900/30">
-                      <span className="text-xs font-extrabold text-red-400">{profile.blood_group || '—'}</span>
-                    </div>
+            <div className="grid grid-cols-1 gap-3">
+              {filtered.map((profile) => {
+                const cooldown = getCooldownStatus(profile.last_donation_date, profile.gender)
+                const isDeleting = deletingId === profile.id
+                const joinedDate = new Date(profile.created_at).toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })
 
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-white truncate">{profile.full_name || 'No name'}</p>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                            <span className="flex items-center gap-1 text-[11px] text-zinc-400">
-                              <Phone className="h-3 w-3" /> {profile.phone || '—'}
+                return (
+                  <div
+                    key={profile.id}
+                    className={`rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 transition-all ${
+                      isDeleting ? 'opacity-40' : 'hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-400 font-black text-sm">
+                          {profile.blood_group || '—'}
+                        </div>
+
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-black text-white truncate">
+                              {profile.full_name || 'Anonymous Donor'}
+                            </h3>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black border ${
+                                profile.is_available && cooldown.isEligible
+                                  ? 'bg-emerald-950/40 border-emerald-900/40 text-emerald-400'
+                                  : 'bg-zinc-800 border-zinc-700 text-zinc-400'
+                              }`}
+                            >
+                              {profile.is_available && cooldown.isEligible ? '● Active' : '● Inactive'}
                             </span>
-                            <span className="flex items-center gap-1 text-[11px] text-zinc-400">
-                              <MapPin className="h-3 w-3" /> {[profile.upazila, profile.district, profile.division].filter(Boolean).join(', ') || '—'}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                            <span className="flex items-center gap-1">
+                              <Phone className="h-3.5 w-3.5 text-zinc-500" /> {profile.phone || 'No phone'}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-zinc-500" />{' '}
+                              {[profile.upazila, profile.district, profile.division].filter(Boolean).join(', ') || 'BD'}
+                            </span>
+                            <span className="flex items-center gap-1 text-[11px] text-zinc-500">
+                              <Calendar className="h-3 w-3" /> Joined {joinedDate}
                             </span>
                           </div>
                         </div>
-
-                        {/* Action buttons */}
-                        <div className="flex flex-col sm:flex-row items-center gap-2">
-                          <button
-                            onClick={() => setPasswordResetProfile(profile)}
-                            className="shrink-0 flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-blue-900/40 bg-blue-950/30 px-2.5 py-1.5 text-xs font-semibold text-blue-400 hover:bg-blue-950/60 hover:border-blue-700 transition-all cursor-pointer"
-                          >
-                            <Key className="h-3.5 w-3.5" />
-                            Password
-                          </button>
-                          <button
-                            onClick={() => setDeleteConfirm({ profile })}
-                            disabled={isDeleting}
-                            className="shrink-0 flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-red-900/40 bg-red-950/30 px-2.5 py-1.5 text-xs font-semibold text-red-400 hover:bg-red-950/60 hover:border-red-700 transition-all cursor-pointer disabled:opacity-50"
-                          >
-                            {isDeleting ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                            {isDeleting ? 'Deleting…' : 'Delete'}
-                          </button>
-                        </div>
                       </div>
 
-                      {/* Meta badges */}
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
-                          profile.is_available && cooldown.isEligible
-                            ? 'bg-emerald-950/40 border-emerald-900/40 text-emerald-400'
-                            : 'bg-zinc-800 border-zinc-700 text-zinc-400'
-                        }`}>
-                          {profile.is_available && cooldown.isEligible ? '● Available' : '● Unavailable'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-zinc-800 border border-zinc-700 text-zinc-400">
-                          {profile.gender === 'female' ? '♀ Female' : '♂ Male'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-zinc-800 border border-zinc-700 text-zinc-400">
-                          <Calendar className="h-2.5 w-2.5" /> Joined {joinedDate}
-                        </span>
-                        {profile.last_donation_date && (
-                          <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-zinc-800 border border-zinc-700 text-zinc-400">
-                            Last donation: {profile.last_donation_date}
-                          </span>
-                        )}
-                      </div>
+                      {/* Actions */}
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => setPasswordResetProfile(profile)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-900/40 bg-blue-950/30 px-3 py-2 text-xs font-bold text-blue-400 hover:bg-blue-900/40 transition-all cursor-pointer"
+                        >
+                          <Key className="h-3.5 w-3.5" />
+                          <span>Reset Password</span>
+                        </button>
 
-                      {/* User ID (for reference) */}
-                      <p className="text-[10px] text-zinc-600 mt-1.5 font-mono truncate">
-                        ID: {profile.id}
-                      </p>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirm({ profile })}
+                          disabled={isDeleting}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/30 px-3 py-2 text-xs font-bold text-red-400 hover:bg-red-900/40 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
         )}
       </div>
 
-      {/* ── Delete Confirmation Modal ── */}
+      {/* Delete Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-950/60 border border-red-900/40">
-                  <Trash2 className="h-5 w-5 text-red-500" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">Permanently Delete?</h3>
-                  <p className="text-xs text-zinc-400">This action cannot be undone</p>
-                </div>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in">
+          <div className="w-full max-w-md rounded-3xl border border-zinc-700 bg-zinc-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Trash2 className="h-5 w-5 text-red-500" />
+                Permanent Account Deletion
+              </h3>
               <button
                 onClick={() => setDeleteConfirm(null)}
-                className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300 cursor-pointer transition-colors"
+                className="rounded-full p-1 text-zinc-400 hover:bg-zinc-800"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-xl border border-zinc-700 bg-zinc-800 p-3.5 space-y-1">
-              <p className="text-sm font-bold text-white">{deleteConfirm.profile.full_name}</p>
-              <p className="text-xs text-zinc-400">{deleteConfirm.profile.phone}</p>
-              <p className="text-xs text-zinc-400">
-                {deleteConfirm.profile.blood_group} · {deleteConfirm.profile.district}, {deleteConfirm.profile.division}
-              </p>
-              <p className="text-[11px] font-mono text-zinc-600 truncate">{deleteConfirm.profile.id}</p>
-            </div>
+            <p className="text-xs sm:text-sm text-zinc-300">
+              Are you sure you want to permanently delete{' '}
+              <strong className="text-red-400 font-bold">{deleteConfirm.profile.full_name}</strong>?
+              This will remove their profile, authentication record, and all logged donations.
+            </p>
 
-            <div className="rounded-xl border border-amber-900/50 bg-amber-950/20 px-3.5 py-2.5 text-xs text-amber-400 flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
-              This will permanently delete the user&apos;s account, profile, and all donation history records.
-            </div>
-
-            <div className="flex gap-3 pt-1">
+            <div className="flex gap-2.5 pt-2">
               <button
                 onClick={() => setDeleteConfirm(null)}
-                className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-sm font-semibold text-zinc-300 hover:bg-zinc-700 transition-all cursor-pointer"
+                className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-700 transition-all"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteConfirmed}
-                className="flex-1 h-11 rounded-xl bg-red-700 hover:bg-red-600 text-sm font-bold text-white transition-all cursor-pointer active:scale-[0.98]"
+                className="flex-1 h-11 rounded-xl bg-red-700 hover:bg-red-600 text-xs font-bold text-white transition-all active:scale-[0.98]"
               >
                 Delete Permanently
               </button>
@@ -513,39 +518,33 @@ export default function AdminPanelPage() {
         </div>
       )}
 
-      {/* ── Password Reset Modal ── */}
+      {/* Password Reset Modal */}
       {passwordResetProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-950/60 border border-blue-900/40">
-                  <Key className="h-5 w-5 text-blue-500" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">Update Password</h3>
-                  <p className="text-xs text-zinc-400">Set a new password for this user</p>
-                </div>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in">
+          <div className="w-full max-w-md rounded-3xl border border-zinc-700 bg-zinc-900 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Key className="h-5 w-5 text-blue-400" />
+                Update User Password
+              </h3>
               <button
                 onClick={() => {
                   setPasswordResetProfile(null)
                   setNewPassword('')
                 }}
-                className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300 cursor-pointer transition-colors"
+                className="rounded-full p-1 text-zinc-400 hover:bg-zinc-800"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="rounded-xl border border-zinc-700 bg-zinc-800 p-3.5">
-              <p className="text-sm font-bold text-white">{passwordResetProfile.full_name}</p>
-              <p className="text-xs text-zinc-400">{passwordResetProfile.phone}</p>
-            </div>
+            <p className="text-xs text-zinc-400">
+              Setting a new password for <strong className="text-white">{passwordResetProfile.full_name}</strong>
+            </p>
 
-            <form onSubmit={handlePasswordReset} className="space-y-4 pt-2">
+            <form onSubmit={handlePasswordReset} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold text-zinc-300 mb-1.5">
+                <label className="block text-xs font-bold text-zinc-300 mb-1.5">
                   New Password (min 6 characters)
                 </label>
                 <div className="relative">
@@ -557,39 +556,35 @@ export default function AdminPanelPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Enter new password"
-                    className="block w-full h-12 rounded-xl border border-zinc-700 bg-zinc-800/80 px-4 pl-10 pr-12 text-sm font-medium text-white placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-900/30 transition-all"
+                    className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 pl-10 pr-12 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-900/30 transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
 
-              <div className="flex gap-3">
+              <div className="flex gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     setPasswordResetProfile(null)
                     setNewPassword('')
                   }}
-                  className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-sm font-semibold text-zinc-300 hover:bg-zinc-700 transition-all cursor-pointer"
+                  className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-700 transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={resettingPassword || newPassword.length < 6}
-                  className="flex-1 flex items-center justify-center gap-2 h-11 rounded-xl bg-blue-700 hover:bg-blue-600 text-sm font-bold text-white transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
+                  className="flex-1 h-11 rounded-xl bg-blue-700 hover:bg-blue-600 text-xs font-bold text-white transition-all disabled:opacity-50"
                 >
-                  {resettingPassword ? (
-                    <><Loader2 className="h-4 w-4 animate-spin" /> Updating…</>
-                  ) : (
-                    'Update Password'
-                  )}
+                  {resettingPassword ? 'Saving…' : 'Save Password'}
                 </button>
               </div>
             </form>
