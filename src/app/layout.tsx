@@ -1,87 +1,47 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { cookies } from 'next/headers'
+import '@fontsource-variable/dm-sans'
+import '@fontsource-variable/noto-sans-bengali'
 import './globals.css'
+import { InstallProvider } from '@/components/InstallApp'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-  fallback: ['system-ui', '-apple-system', 'sans-serif'],
-  display: 'swap',
-})
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-  fallback: ['monospace'],
-  display: 'swap',
-})
+import { LanguageProvider } from '@/components/Language'
 
 export const viewport: Viewport = {
-  themeColor: '#DC2626',
+  themeColor: '#ffffff',
+  viewportFit: 'cover',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 5,
 }
 
 export const metadata: Metadata = {
-  title: 'Roktodan.online | Find Blood Donors Instantly in Bangladesh',
+  title: { default: 'Roktodan – Find blood donors in Bangladesh', template: '%s | Roktodan' },
   description:
-    'Free, fast, and verified blood donor platform in Bangladesh. Search by blood group, division, district, and upazila to connect directly with active blood donors in emergencies.',
-  keywords: [
-    'blood donor bangladesh',
-    'roktodan',
-    'donate blood dhaka',
-    'emergency blood finder',
-    'blood group search',
-    'roktodan online',
-  ],
-  authors: [{ name: 'Roktodan Community' }],
+    'Find volunteer blood donors by blood group and location across Bangladesh. Contact donors directly for free, or register to donate.',
+  appleWebApp: { capable: true, title: 'Roktodan', statusBarStyle: 'default' },
+  formatDetection: { telephone: false },
   openGraph: {
-    title: 'Roktodan.online | Donate Blood, Save Lives',
-    description: 'Directly connect with active, verified blood donors across 64 districts in Bangladesh.',
+    title: 'Roktodan – Find blood donors in Bangladesh',
     url: 'https://roktodan.online',
-    siteName: 'Roktodan.online',
-    locale: 'en_US',
+    siteName: 'Roktodan',
     type: 'website',
   },
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const preferences = await cookies()
+  const language = preferences.get('language')?.value === 'bn' ? 'bn' : 'en'
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  var theme = localStorage.getItem('theme');
-                  var isDark = theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                  if (isDark) {
-                    document.documentElement.classList.add('dark');
-                  } else {
-                    document.documentElement.classList.remove('dark');
-                  }
-                } catch (e) {}
-              })();
-            `,
-          }}
-        />
-      </head>
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50 font-sans selection:bg-red-500 selection:text-white">
-        <Header />
-        <main className="flex-1 flex flex-col">{children}</main>
-        <Footer />
+    <html lang={language} className={preferences.get('theme')?.value === 'dark' ? 'dark' : ''}>
+      <body>
+        <LanguageProvider initial={language}>
+          <InstallProvider>
+            <Header />
+            <main id="main">{children}</main>
+            <Footer />
+          </InstallProvider>
+        </LanguageProvider>
       </body>
     </html>
   )

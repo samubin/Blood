@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Roktodan
 
-## Getting Started
+A mobile-first directory for volunteer blood donors in Bangladesh, in English and Bengali.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Install dependencies with `npm ci`. Run `npm run dev` and open the URL printed by Next.js.
+
+Create an untracked `.env.local` with your Supabase project settings.
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The existing `NEXT_PUBLIC_SUPABASE_ANON_KEY` also works. Use one public key. Restart the development server after changing these settings and rebuild production after changing public values.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For the admin panel configure `ADMIN_SECRET_PASSWORD` and either `SUPABASE_SECRET_KEY` or the existing `SUPABASE_SERVICE_ROLE_KEY` on the server. Use a long, unique password. Keep these settings out of client code and version control. Admin sessions use an HTTP-only cookie with a one-hour expiry. Failed login throttling is per running server instance.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Database
 
-## Learn More
+For a new project, execute `supabase_schema.sql` then the scripts in `supabase/migrations` in order. On an existing installation apply only pending migrations. The directory requires migration 001, and admin listing requires 003. When updating a site that still reads profiles directly, enable 002 once its public pages use `search_donors`.
 
-To learn more about Next.js, take a look at the following resources:
+- Direct profile and history reads are restricted to the owner. The public directory returns paginated listings for confirmed, available donors only, with the contact number and donation count. It excludes email, account IDs, notes and exact donation dates.
+- Logged dates and the prior date entered in the profile are reconciled in one database transaction. The search switch remains the donor's choice. Listing intervals use the Asia/Dhaka date.
+- Run `supabase/tests/directory.sql` in a test project after migrating. It tests visibility, dates, counts, duplicates and user isolation inside a rolled-back transaction.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Authentication
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Allow the production and development origins with paths `/login` and `/reset-password` for Supabase Auth redirects. Open standard PKCE email links in the browser that requested them. The optional `/auth/confirm` callback accepts a Supabase one-time token hash with `type=signup` or `type=recovery` for custom email templates. It redirects to fixed local paths.
 
-## Deploy on Vercel
+## Phone installation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Serve the production build over HTTPS. On a supported browser tap **Install app**. For iPhone, use **Share → Add to Home Screen** in Safari. The service worker stores only the bilingual offline emergency page. Searches and account actions require an internet connection.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Checks
+
+Run `npm run lint` and `npm run build`. With the app running and Supabase configured, run `npm run test:smoke -- http://localhost:3000` or pass the deployment URL. Test admin actions only against a disposable test account. See the [illustration notes](docs/illustration.md) for the asset prompt.

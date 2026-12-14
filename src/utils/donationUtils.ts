@@ -1,75 +1,45 @@
-/**
- * Helper utilities for blood donation interval calculation & medical eligibility rules.
- */
-
-export function getRequiredIntervalDays(gender?: string | null): number {
-  if (gender === 'female') {
-    return 120 // ~4 months for females
-  }
-  return 90 // ~3 months for males / standard
+// Preserve the network's existing listing intervals. Hospital screening is separate.
+export function getRequiredIntervalDays(gender?: string | null) {
+  return gender === 'female' ? 120 : 90
 }
 
-export function getDaysSinceDonation(lastDonationDate?: string | null): number | null {
+const day = 86400000
+
+export function dhakaDate(offsetDays = 0, now = new Date()) {
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+  return new Date(Date.parse(date) + offsetDays * day).toISOString().slice(0, 10)
+}
+
+export function formatDate(date: string, bn = false) {
+  return new Date(date).toLocaleDateString(bn ? 'bn-BD' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Dhaka',
+  })
+}
+
+export function getDaysSinceDonation(lastDonationDate?: string | null) {
   if (!lastDonationDate) return null
-  const last = new Date(lastDonationDate)
-  if (isNaN(last.getTime())) return null
-
-  const today = new Date()
-  last.setHours(0, 0, 0, 0)
-  today.setHours(0, 0, 0, 0)
-
-  const diffMs = today.getTime() - last.getTime()
-  return Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  const last = Date.parse(lastDonationDate)
+  if (Number.isNaN(last)) return null
+  return Math.floor((Date.parse(dhakaDate()) - last) / day)
 }
 
-export interface CooldownStatus {
-  isEligible: boolean
-  daysSince: number | null
-  requiredDays: number
-  daysRemaining: number
-  nextEligibleDateStr: string | null
-}
-
-export function getCooldownStatus(
-  lastDonationDate?: string | null,
-  gender?: string | null
-): CooldownStatus {
+export function getCooldownStatus(lastDonationDate?: string | null, gender?: string | null) {
   const requiredDays = getRequiredIntervalDays(gender)
   const daysSince = getDaysSinceDonation(lastDonationDate)
-
-  if (daysSince === null) {
-    return {
-      isEligible: true,
-      daysSince: null,
-      requiredDays,
-      daysRemaining: 0,
-      nextEligibleDateStr: null,
-    }
-  }
-
-  if (daysSince >= requiredDays) {
-    return {
-      isEligible: true,
-      daysSince,
-      requiredDays,
-      daysRemaining: 0,
-      nextEligibleDateStr: null,
-    }
-  }
-
-  const daysRemaining = requiredDays - daysSince
-  const last = new Date(lastDonationDate!)
-  const nextDate = new Date(last)
-  nextDate.setDate(nextDate.getDate() + requiredDays)
-
-  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
-  const nextEligibleDateStr = nextDate.toLocaleDateString('en-US', options)
-
+  const daysRemaining = daysSince === null ? 0 : Math.max(0, requiredDays - daysSince)
   return {
-    isEligible: false,
+    isEligible: daysRemaining === 0,
     daysSince,
     requiredDays,
     daysRemaining,
-    nextEligibleDateStr,
+    nextEligibleDateStr: daysRemaining ? formatDate(dhakaDate(daysRemaining)) : null,
   }
 }

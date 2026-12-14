@@ -1,50 +1,20 @@
-import { createClient } from '@supabase/supabase-js'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
+import { adminClient, authorized, reply, validId } from '@/utils/admin'
 
 export async function POST(req: NextRequest) {
-  try {
-    // Verify admin secret header
-    const authHeader = req.headers.get('x-admin-secret')
-    const adminSecret = process.env.ADMIN_SECRET_PASSWORD
-
-    if (!authHeader || authHeader !== adminSecret) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const { userId, newPassword } = await req.json()
-    if (!userId || typeof userId !== 'string') {
-      return NextResponse.json({ error: 'Invalid user ID' }, { status: 400 })
-    }
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 })
-    }
-
-    // Create Supabase admin client with service role key
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-    if (!supabaseUrl || !serviceRoleKey || serviceRoleKey === 'YOUR_SERVICE_ROLE_KEY_HERE') {
-      return NextResponse.json(
-        { error: 'Server not configured. Add SUPABASE_SERVICE_ROLE_KEY to .env.local' },
-        { status: 500 }
-      )
-    }
-
-    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
-
-    // Update the auth user password (requires service role)
-    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      password: newPassword,
-    })
-
-    if (authError) {
-      return NextResponse.json({ error: authError.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ success: true })
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Unknown error' }, { status: 500 })
+  if (!authorized(req)) return reply({ error: 'Unauthorized' }, 401)
+  const body = await req.json().catch(() => null)
+  if (
+    !validId(body?.userId) ||
+    typeof body.newPassword !== 'string' ||
+    body.newPassword.length < 6 ||
+    body.newPassword.length > 128
+  ) {
+    return reply({ error: 'Invalid account or password' }, 400)
   }
+  const client = adminClient()
+  if (!client) return reply({ error: 'Admin not configured' }, 503)
+  const { error } = await client.auth.admin.updateUserById(body.userId, { password: body.newPassword })
+  if (error) return reply({ error: 'Could not change the password' }, error.status === 422 ? 422 : 502)
+  return reply({ success: true })
 }

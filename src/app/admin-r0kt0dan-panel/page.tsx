@@ -1,595 +1,408 @@
 'use client'
 
-import { useState } from 'react'
-import { createClient } from '@/utils/supabase/client'
-import { getCooldownStatus } from '@/utils/donationUtils'
-import {
-  Shield,
-  Lock,
-  Eye,
-  EyeOff,
-  Trash2,
-  Loader2,
-  Users,
-  RefreshCw,
-  AlertTriangle,
-  CheckCircle,
-  X,
-  User,
-  Phone,
-  MapPin,
-  Droplets,
-  Calendar,
-  Key,
-  ShieldCheck,
-} from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { KeyRound, LogOut, RefreshCw, Shield, Trash2 } from 'lucide-react'
+import { formatDate, getCooldownStatus } from '@/utils/donationUtils'
+import { useLanguage } from '@/components/Language'
+import { offlineMessage, PasswordField, SubmitButton } from '@/components/AccountFields'
+import ConfirmationModal from '@/components/ConfirmationModal'
+import type { Profile } from '@/components/DashboardForm'
 
-interface Profile {
-  id: string
-  full_name: string
-  blood_group: string
-  phone: string
-  division: string
-  district: string
-  upazila: string
-  gender: string
-  is_available: boolean
-  last_donation_date: string | null
-  initial_donation_count: number
-  created_at: string
+type Entry = Pick<
+  Profile,
+  | 'id'
+  | 'full_name'
+  | 'phone'
+  | 'blood_group'
+  | 'district'
+  | 'upazila'
+  | 'is_available'
+  | 'gender'
+  | 'last_donation_date'
+> & { confirmed: boolean }
+const pageSize = 20
+function digits(text: string) {
+  return text.replace(/[০-৯]/g, c => String('০১২৩৪৫৬৭৮৯'.indexOf(c)))
 }
 
-interface DeleteConfirm {
-  profile: Profile
-}
+type Action = { type: 'delete-user' | 'update-password'; profile: Entry }
 
 export default function AdminPanelPage() {
-  const supabase = createClient()
-
-  // Auth gate
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [authError, setAuthError] = useState('')
-  const [authLoading, setAuthLoading] = useState(false)
-
-  // Data
-  const [profiles, setProfiles] = useState<Profile[]>([])
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
-  const [successMsg, setSuccessMsg] = useState('')
-
-  // Deletion
-  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
-
-  // Search
+  const { bn } = useLanguage()
+  const [configured, setConfigured] = useState(true)
+  const [signedIn, setSignedIn] = useState<boolean | null>(null)
+  const [profiles, setProfiles] = useState<Entry[]>([])
+  const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const [refresh, setRefresh] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [action, setAction] = useState<Action | null>(null)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
 
-  // Password Reset
-  const [passwordResetProfile, setPasswordResetProfile] = useState<Profile | null>(null)
-  const [newPassword, setNewPassword] = useState('')
-  const [resettingPassword, setResettingPassword] = useState(false)
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setAuthLoading(true)
-    setAuthError('')
-
-    try {
-      const res = await fetch('/api/admin/verify', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-secret': password,
-        },
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/admin/verify', { signal: controller.signal, cache: 'no-store' })
+      .then(r => {
+        if (r.status === 503 && !controller.signal.aborted) setConfigured(false)
+        return r.json()
       })
-      if (res.ok) {
-        setAuthenticated(true)
-        loadProfiles()
-      } else {
-        setAuthError('Incorrect admin access key.')
+      .then(result => setSignedIn(!!result.signedIn))
+      .catch(() => {
+        if (!controller.signal.aborted) setSignedIn(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  function clearSession() {
+    setSignedIn(false)
+    setProfiles([])
+    setAction(null)
+    setSearch('')
+    setPage(0)
+    setTotal(0)
+    setMessage('')
+    setError('')
+  }
+
+  useEffect(() => {
+    if (!signedIn) return
+    const controller = new AbortController()
+    const timer = setTimeout(
+      async () => {
+        setLoading(true)
+        setError('')
+        try {
+          const response = await fetch('/api/admin/profiles', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ page: page + 1, search: digits(search.trim()) }),
+          })
+          if (controller.signal.aborted) return
+          if (response.status === 401) {
+            clearSession()
+            return
+          }
+          if (!response.ok) throw new Error()
+          const result = await response.json()
+          if (controller.signal.aborted) return
+          if (!result.profiles.length && page > 0) {
+            setPage(0)
+            return
+          }
+          setProfiles(result.profiles)
+          setTotal(result.total)
+        } catch {
+          if (!controller.signal.aborted) {
+            setError(offlineMessage(bn))
+            setProfiles([])
+            setTotal(0)
+          }
+        } finally {
+          if (!controller.signal.aborted) setLoading(false)
+        }
+      },
+      search ? 240 : 0,
+    )
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [signedIn, search, page, refresh, bn])
+
+  async function load(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/admin/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: new FormData(form).get('key') }),
+      })
+      if (response.ok) {
+        form.reset()
+        setSignedIn(true)
+        return
       }
+      setError(
+        response.status === 401
+          ? bn
+            ? 'ভুল অ্যাডমিন পাসওয়ার্ড।'
+            : 'Incorrect admin password.'
+          : response.status === 429
+            ? bn
+              ? 'এক মিনিট পরে চেষ্টা করুন।'
+              : 'Please try again in one minute.'
+            : response.status === 503
+              ? bn
+                ? 'সার্ভারে অ্যাডমিন সেটিংস অসম্পূর্ণ।'
+                : 'Admin access has not been configured on this server.'
+              : offlineMessage(bn),
+      )
     } catch {
-      setAuthError('Could not connect to server. Please try again.')
+      setError(offlineMessage(bn))
     } finally {
-      setAuthLoading(false)
+      setBusy(false)
     }
   }
 
-  const loadProfiles = async () => {
-    setLoading(true)
-    setErrorMsg('')
+  async function logout() {
+    setBusy(true)
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false })
-
-      if (error) throw error
-      setProfiles(data || [])
-    } catch (err: any) {
-      setErrorMsg('Failed to load profiles: ' + err.message)
+      const response = await fetch('/api/admin/verify', { method: 'DELETE' })
+      if (!response.ok) throw new Error()
+      clearSession()
+    } catch {
+      setError(offlineMessage(bn))
     } finally {
-      setLoading(false)
+      setBusy(false)
     }
   }
 
-  const handleDeleteConfirmed = async () => {
-    if (!deleteConfirm) return
-    const profile = deleteConfirm.profile
-    setDeleteConfirm(null)
-    setDeletingId(profile.id)
-    setErrorMsg('')
-    setSuccessMsg('')
-
+  async function execute(form: FormData) {
+    if (!action) return
+    if (action.type === 'update-password' && form.get('password') !== form.get('confirmation')) {
+      setError(bn ? 'পাসওয়ার্ড দুটি মিলছে না।' : 'The passwords do not match.')
+      return
+    }
+    setBusy(true)
+    setMessage('')
+    setError('')
     try {
-      const res = await fetch('/api/admin/delete-user', {
+      const response = await fetch('/api/admin/' + action.type, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-secret': password,
-        },
-        body: JSON.stringify({ userId: profile.id }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: action.profile.id, newPassword: form.get('password') }),
       })
-
-      const result = await res.json()
-
-      if (!res.ok) {
-        throw new Error(result.error || 'Delete failed')
+      if (!response.ok) {
+        if (response.status === 401) {
+          clearSession()
+          return
+        }
+        setError(
+          response.status === 422
+            ? bn
+              ? 'অন্য পাসওয়ার্ড দিন।'
+              : 'Choose a different password.'
+            : offlineMessage(bn),
+        )
+        return
       }
-
-      setProfiles((prev) => prev.filter((p) => p.id !== profile.id))
-      setSuccessMsg(`"${profile.full_name}" has been removed permanently.`)
-      setTimeout(() => setSuccessMsg(''), 4000)
-    } catch (err: any) {
-      setErrorMsg('Delete failed: ' + err.message)
+      if (action.type === 'delete-user') {
+        setRefresh(n => n + 1)
+        setPage(0)
+        setMessage(bn ? 'অ্যাকাউন্ট মোছা হয়েছে।' : 'Account removed.')
+      } else {
+        setMessage(bn ? 'পাসওয়ার্ড বদলানো হয়েছে।' : 'Password updated.')
+      }
+      setAction(null)
+    } catch {
+      setError(offlineMessage(bn))
     } finally {
-      setDeletingId(null)
+      setBusy(false)
     }
   }
 
-  const handlePasswordReset = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!passwordResetProfile || newPassword.length < 6) return
-
-    setResettingPassword(true)
-    setErrorMsg('')
-    setSuccessMsg('')
-
-    try {
-      const res = await fetch('/api/admin/update-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-secret': password,
-        },
-        body: JSON.stringify({ userId: passwordResetProfile.id, newPassword }),
-      })
-
-      const result = await res.json()
-
-      if (!res.ok) {
-        throw new Error(result.error || 'Password update failed')
-      }
-
-      setSuccessMsg(`Password for "${passwordResetProfile.full_name}" has been updated.`)
-      setPasswordResetProfile(null)
-      setNewPassword('')
-      setTimeout(() => setSuccessMsg(''), 4000)
-    } catch (err: any) {
-      setErrorMsg('Password update failed: ' + err.message)
-    } finally {
-      setResettingPassword(false)
-    }
-  }
-
-  const filtered = profiles.filter((p) => {
-    const q = search.toLowerCase()
+  if (signedIn === null)
     return (
-      !q ||
-      p.full_name?.toLowerCase().includes(q) ||
-      p.phone?.includes(q) ||
-      p.blood_group?.toLowerCase().includes(q) ||
-      p.district?.toLowerCase().includes(q) ||
-      p.division?.toLowerCase().includes(q)
-    )
-  })
-
-  // ── Login Gate ──
-  if (!authenticated) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[85vh] px-4 py-16 bg-zinc-950 text-zinc-100">
-        <div className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900/90 p-6 sm:p-8 shadow-2xl backdrop-blur-2xl space-y-6">
-          <div className="text-center space-y-2">
-            <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-500 mb-1">
-              <Shield className="h-7 w-7" />
-            </div>
-            <h1 className="text-2xl font-black text-white">Admin Console</h1>
-            <p className="text-xs text-zinc-400">Roktodan.online system governance</p>
-          </div>
-
-          {authError && (
-            <div className="rounded-2xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs font-semibold text-red-400 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-zinc-300 mb-1.5">
-                Admin Secret Key
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter secret key"
-                  className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 pl-10 pr-12 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/40 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="flex w-full h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-sm font-black text-white shadow-lg shadow-red-950/40 transition-all disabled:opacity-70 cursor-pointer active:scale-[0.98]"
-            >
-              {authLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Verifying…
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="h-4 w-4" /> Access Panel
-                </>
-              )}
-            </button>
-          </form>
-        </div>
+      <div className="pending" role="status">
+        {bn ? 'যাচাই হচ্ছে…' : 'Checking session…'}
       </div>
     )
-  }
+  if (!signedIn)
+    return (
+      <div className="account-page">
+        <form className="panel account-card stack" onSubmit={load}>
+          <div className="account-heading">
+            <Shield size={34} />
+            <h1>{bn ? 'অ্যাডমিন লগইন' : 'Admin login'}</h1>
+          </div>
+          {!configured && (
+            <p className="notice error" role="alert">
+              {bn ? 'অ্যাডমিনের জন্য সার্ভার সেটিংস প্রয়োজন।' : 'Admin access is not configured on this server.'}
+            </p>
+          )}
+          {configured && (
+            <PasswordField current name="key" label={bn ? 'অ্যাডমিন পাসওয়ার্ড' : 'Admin password'} />
+          )}
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+          {configured && <SubmitButton pending={busy}>{bn ? 'লগ ইন' : 'Log in'}</SubmitButton>}
+        </form>
+      </div>
+    )
 
-  // ── Dashboard ──
+  const deleting = action?.type === 'delete-user'
+  const remove = bn ? 'অ্যাকাউন্ট মুছুন' : 'Delete account'
+  const reset = bn ? 'পাসওয়ার্ড বদলান' : 'Change password'
+
   return (
-    <div className="flex-1 bg-zinc-950 text-zinc-100 min-h-screen pb-16">
-      {/* Top bar */}
-      <div className="border-b border-zinc-800 bg-zinc-900/90 backdrop-blur-xl sticky top-0 z-30">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40">
-              <Shield className="h-5 w-5 text-red-500" />
-            </div>
-            <div>
-              <h1 className="text-base font-black text-white">Admin Management Console</h1>
-              <p className="text-xs text-zinc-500">
-                {profiles.length} total registered donors
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={loadProfiles}
-            disabled={loading}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-bold text-zinc-200 hover:bg-zinc-700 transition-all cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh Data
-          </button>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 space-y-5">
-        {/* Alerts */}
-        {errorMsg && (
-          <div className="rounded-2xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs font-semibold text-red-400 flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span className="flex-1">{errorMsg}</span>
-            <button onClick={() => setErrorMsg('')} className="cursor-pointer">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="rounded-2xl border border-emerald-800 bg-emerald-950/40 px-4 py-3 text-xs font-semibold text-emerald-400 flex items-start gap-2.5">
-            <CheckCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span className="flex-1">{successMsg}</span>
-            <button onClick={() => setSuccessMsg('')} className="cursor-pointer">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-950/60 border border-blue-900/40 text-blue-400">
-              <Users className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-2xl font-black text-white">{profiles.length}</div>
-              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Total Donors</div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-950/60 border border-emerald-900/40 text-emerald-400">
-              <CheckCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-2xl font-black text-white">
-                {profiles.filter((p) => p.is_available).length}
-              </div>
-              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Active Searchable</div>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-400">
-              <Droplets className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-2xl font-black text-white">
-                {profiles.filter((p) => !p.is_available).length}
-              </div>
-              <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Cooldown / Inactive</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Search */}
-        <div className="relative">
-          <User className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search donors by name, phone, blood group, district, or division…"
-            className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-900/90 px-4 pl-11 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-900/30 transition-all"
-          />
-          {search && (
+    <div className="dashboard-page">
+      <div className="wrap stack">
+        <div className="spread">
+          <h1>
+            {bn ? 'রক্তদাতা' : 'Donor directory'} ({total})
+          </h1>
+          <div className="actions">
             <button
-              onClick={() => setSearch('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => {
+                setRefresh(n => n + 1)
+                setMessage('')
+              }}
             >
-              <X className="h-4 w-4" />
+              <RefreshCw size={17} />
+              {bn ? 'হালনাগাদ' : 'Refresh'}
             </button>
-          )}
+            <button className="button secondary" disabled={busy} onClick={logout}>
+              <LogOut size={17} />
+              {bn ? 'লগ আউট' : 'Log out'}
+            </button>
+          </div>
         </div>
-
-        {/* User list */}
-        {loading ? (
-          <div className="flex items-center justify-center py-16 text-zinc-500 gap-3">
-            <Loader2 className="h-5 w-5 animate-spin text-red-500" />
-            <span>Loading donor accounts…</span>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center text-zinc-500 rounded-3xl border border-zinc-800 bg-zinc-900/50">
-            <Users className="h-10 w-10 mb-3 opacity-30" />
-            <p className="text-sm font-semibold">
-              {search ? 'No donors match your search criteria.' : 'No donors registered yet.'}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-xs font-bold text-zinc-500">
-              Showing {filtered.length} of {profiles.length} registered donors
-            </p>
-
-            <div className="grid grid-cols-1 gap-3">
-              {filtered.map((profile) => {
-                const cooldown = getCooldownStatus(profile.last_donation_date, profile.gender)
-                const isDeleting = deletingId === profile.id
-                const joinedDate = new Date(profile.created_at).toLocaleDateString('en-GB', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                })
-
-                return (
-                  <div
-                    key={profile.id}
-                    className={`rounded-3xl border border-zinc-800 bg-zinc-900/90 p-4 sm:p-5 transition-all ${
-                      isDeleting ? 'opacity-40' : 'hover:border-zinc-700'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="flex items-start gap-3.5">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-950/60 border border-red-900/40 text-red-400 font-black text-sm">
-                          {profile.blood_group || '—'}
-                        </div>
-
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-sm sm:text-base font-black text-white truncate">
-                              {profile.full_name || 'Anonymous Donor'}
-                            </h3>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black border ${
-                                profile.is_available && cooldown.isEligible
-                                  ? 'bg-emerald-950/40 border-emerald-900/40 text-emerald-400'
-                                  : 'bg-zinc-800 border-zinc-700 text-zinc-400'
-                              }`}
-                            >
-                              {profile.is_available && cooldown.isEligible ? '● Active' : '● Inactive'}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-                            <span className="flex items-center gap-1">
-                              <Phone className="h-3.5 w-3.5 text-zinc-500" /> {profile.phone || 'No phone'}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <MapPin className="h-3.5 w-3.5 text-zinc-500" />{' '}
-                              {[profile.upazila, profile.district, profile.division].filter(Boolean).join(', ') || 'BD'}
-                            </span>
-                            <span className="flex items-center gap-1 text-[11px] text-zinc-500">
-                              <Calendar className="h-3 w-3" /> Joined {joinedDate}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={() => setPasswordResetProfile(profile)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-900/40 bg-blue-950/30 px-3 py-2 text-xs font-bold text-blue-400 hover:bg-blue-900/40 transition-all cursor-pointer"
-                        >
-                          <Key className="h-3.5 w-3.5" />
-                          <span>Reset Password</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirm({ profile })}
-                          disabled={isDeleting}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-900/40 bg-red-950/30 px-3 py-2 text-xs font-bold text-red-400 hover:bg-red-900/40 transition-all cursor-pointer disabled:opacity-50"
-                        >
-                          {isDeleting ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                          <span>Delete</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+        <input
+          className="control"
+          type="search"
+          maxLength={100}
+          aria-label={bn ? 'খুঁজুন' : 'Search donors'}
+          placeholder={bn ? 'নাম, ফোন, গ্রুপ বা এলাকা' : 'Search name, phone, blood group or location'}
+          value={search}
+          onChange={e => {
+            setSearch(e.target.value)
+            setProfiles([])
+            setLoading(true)
+            setPage(0)
+          }}
+        />
+        {error && !action && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
         )}
-      </div>
-
-      {/* Delete Modal */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in">
-          <div className="w-full max-w-md rounded-3xl border border-zinc-700 bg-zinc-900 p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Trash2 className="h-5 w-5 text-red-500" />
-                Permanent Account Deletion
-              </h3>
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="rounded-full p-1 text-zinc-400 hover:bg-zinc-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-xs sm:text-sm text-zinc-300">
-              Are you sure you want to permanently delete{' '}
-              <strong className="text-red-400 font-bold">{deleteConfirm.profile.full_name}</strong>?
-              This will remove their profile, authentication record, and all logged donations.
-            </p>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-700 transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteConfirmed}
-                className="flex-1 h-11 rounded-xl bg-red-700 hover:bg-red-600 text-xs font-bold text-white transition-all active:scale-[0.98]"
-              >
-                Delete Permanently
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Password Reset Modal */}
-      {passwordResetProfile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in">
-          <div className="w-full max-w-md rounded-3xl border border-zinc-700 bg-zinc-900 p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h3 className="text-base font-black text-white flex items-center gap-2">
-                <Key className="h-5 w-5 text-blue-400" />
-                Update User Password
-              </h3>
-              <button
-                onClick={() => {
-                  setPasswordResetProfile(null)
-                  setNewPassword('')
-                }}
-                className="rounded-full p-1 text-zinc-400 hover:bg-zinc-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-zinc-400">
-              Setting a new password for <strong className="text-white">{passwordResetProfile.full_name}</strong>
-            </p>
-
-            <form onSubmit={handlePasswordReset} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-zinc-300 mb-1.5">
-                  New Password (min 6 characters)
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="block w-full h-12 rounded-2xl border border-zinc-700 bg-zinc-800 px-4 pl-10 pr-12 text-sm font-semibold text-white placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-900/30 transition-all"
-                  />
+        {message && (
+          <p className="notice" role="status">
+            {message}
+          </p>
+        )}
+        <ul className="panel dashboard-card admin-list" aria-busy={loading}>
+          {loading && <li role="status">{bn ? 'খোঁজা হচ্ছে…' : 'Loading…'}</li>}
+          {!total && !loading && !error && <li>{bn ? 'কাউকে পাওয়া যায়নি' : 'No donors found'}</li>}
+          {profiles.map(p => {
+            const available =
+              p.confirmed && p.is_available && getCooldownStatus(p.last_donation_date, p.gender).isEligible
+            return (
+              <li key={p.id} className="history-row spread">
+                <div className="donor-main">
+                  <strong className="blood-badge">{p.blood_group}</strong>
+                  <div>
+                    <h3>{p.full_name}</h3>
+                    <p>{[p.phone, p.upazila, p.district].filter(Boolean).join(' · ')}</p>
+                  </div>
+                </div>
+                <div>
+                  <span className={available ? 'available' : ''}>
+                    {!p.confirmed
+                      ? bn
+                        ? 'ইমেইল অনিশ্চিত'
+                        : 'Email unconfirmed'
+                      : available
+                        ? bn
+                          ? 'সক্রিয়'
+                          : 'Available'
+                        : bn
+                          ? 'নিষ্ক্রিয়'
+                          : 'Unavailable'}
+                  </span>
+                  <p>
+                    {bn ? 'সর্বশেষ রক্তদান' : 'Last donation'} ·{' '}
+                    {p.last_donation_date ? formatDate(p.last_donation_date, bn) : '—'}
+                  </p>
+                </div>
+                <div className="actions">
                   <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                    className="icon-button"
+                    aria-label={reset + ' · ' + p.full_name}
+                    title={reset}
+                    onClick={() => {
+                      setError('')
+                      setAction({ type: 'update-password', profile: p })
+                    }}
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    <KeyRound size={19} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={remove + ' · ' + p.full_name}
+                    title={remove}
+                    onClick={() => {
+                      setError('')
+                      setAction({ type: 'delete-user', profile: p })
+                    }}
+                  >
+                    <Trash2 size={19} />
                   </button>
                 </div>
-              </div>
-
-              <div className="flex gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPasswordResetProfile(null)
-                    setNewPassword('')
-                  }}
-                  className="flex-1 h-11 rounded-xl border border-zinc-700 bg-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-700 transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={resettingPassword || newPassword.length < 6}
-                  className="flex-1 h-11 rounded-xl bg-blue-700 hover:bg-blue-600 text-xs font-bold text-white transition-all disabled:opacity-50"
-                >
-                  {resettingPassword ? 'Saving…' : 'Save Password'}
-                </button>
-              </div>
-            </form>
+              </li>
+            )
+          })}
+        </ul>
+        {total > pageSize && (
+          <div className="pagination">
+            <button className="button secondary" disabled={!page} onClick={() => setPage(page - 1)}>
+              {bn ? 'আগের' : 'Previous'}
+            </button>
+            {page + 1} / {Math.ceil(total / pageSize)}
+            <button
+              className="button secondary"
+              disabled={(page + 1) * pageSize >= total}
+              onClick={() => setPage(page + 1)}
+            >
+              {bn ? 'পরের' : 'Next'}
+            </button>
           </div>
-        </div>
+        )}
+      </div>
+      {action && (
+        <ConfirmationModal
+          title={deleting ? remove : reset}
+          busy={busy}
+          onClose={() => {
+            setAction(null)
+            setError('')
+          }}
+          confirm={deleting ? (bn ? 'মুছুন' : 'Delete') : bn ? 'সংরক্ষণ' : 'Save'}
+          onConfirm={execute}
+        >
+          <strong>
+            {action.profile.full_name} · {action.profile.phone}
+          </strong>
+          {deleting ? (
+            <p>
+              {bn
+                ? 'অ্যাকাউন্ট ও রক্তদানের সব তথ্য স্থায়ীভাবে মুছে যাবে।'
+                : 'This permanently removes the account, profile and donation history.'}
+            </p>
+          ) : (
+            <>
+              <PasswordField />
+              <PasswordField confirm />
+            </>
+          )}
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+        </ConfirmationModal>
       )}
     </div>
   )
